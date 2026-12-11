@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.6] - 2026-12-11
+
+### 📦️ Dependencies
+
+- **(deps)** Upgrade tools by @powerman in [3c36df9]
+
+[0.25.6]: https://github.com/powerman/dockerize/compare/v0.25.5..v0.25.6
+[3c36df9]: https://github.com/powerman/dockerize/commit/3c36df932200a7ad8f49aa97af94282893695ada
+
 ## [0.25.5] - 2026-12-11
 
 ### 🔔 Changed
