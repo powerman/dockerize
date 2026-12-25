@@ -282,6 +282,8 @@ dockerize -wait tcp://db:5432 \
     -wait file:///tmp/generated-file
 ```
 
+Passwords in these URLs are masked in log messages.
+
 Multiple URLs can also be specified with `-wait-list` flag,
 that accept a space-separated list of URLs.
 The behaviour is equivalent to use multiple `-wait` flags.
