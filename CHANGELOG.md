@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.6] - 2026-12-26
+
+### 🐛 Fixed
+
+- Do not print passwords of -wait URLs by @ezintz in [#415]
+
+### 📦️ Dependencies
+
+- **(deps)** Upgrade tools by @powerman in [3c36df9]
+- **(deps)** Upgrade tools by @powerman in [bd1f74b]
+- **(deps)** Upgrade go modules by @powerman in [2f7c1b0]
+- **(deps)** Upgrade alpine to 3.25.1 by @powerman in [1e0d6e8]
+
+[0.25.6]: https://github.com/powerman/dockerize/compare/v0.25.5..v0.25.6
+[3c36df9]: https://github.com/powerman/dockerize/commit/3c36df932200a7ad8f49aa97af94282893695ada
+[#415]: https://github.com/powerman/dockerize/pull/415
+[bd1f74b]: https://github.com/powerman/dockerize/commit/bd1f74b4efe6eb4cd1b916ef001ff9cf890348df
+[2f7c1b0]: https://github.com/powerman/dockerize/commit/2f7c1b062e82ed8a690392e0b07f08bc25d9fb9b
+[1e0d6e8]: https://github.com/powerman/dockerize/commit/1e0d6e88e944b0f81f60d805edf15508baa96bea
+
 ## [0.25.5] - 2026-12-11
 
 ### 🔔 Changed
