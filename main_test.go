@@ -540,6 +540,38 @@ func TestFailedWaitMySQL(tt *testing.T) {
 	t.Match(out, "timed out")
 }
 
+func TestWaitRedactsPassword(tt *testing.T) {
+	tt.Parallel()
+
+	for _, scheme := range []string{"tcp", "http", "amqp", "mysql"} {
+		tt.Run(scheme, func(tt *testing.T) {
+			tt.Parallel()
+			t := checkT(tt)
+			out, err := testexec.Func(t, main,
+				"-wait", scheme+"://user:s3cret@127.0.0.1:1",
+				"-timeout", "0.5s",
+			).CombinedOutput()
+			t.Match(err, "exit status 123")
+			t.Match(out, "Waiting for "+scheme+"://user:xxxxx@")
+			t.Match(out, "timed out: "+scheme+"://user:xxxxx@")
+			t.NotMatch(out, "s3cret")
+		})
+	}
+}
+
+func TestBadWaitSchemeRedactsPassword(tt *testing.T) {
+	tt.Parallel()
+	t := checkT(tt)
+
+	out, err := testexec.Func(t, main,
+		"-wait", "tcp://user:s3cret@db:5432",
+		"-wait", "bad://user:s3cret@db",
+	).CombinedOutput()
+	t.Match(err, "exit status 2")
+	t.Match(out, "tcp://user:xxxxx@db:5432 bad://user:xxxxx@db")
+	t.NotMatch(out, "s3cret")
+}
+
 func TestWaitMySQL(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)

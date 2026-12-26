@@ -158,7 +158,7 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 	case cfg.template.delims[0] != "" && len(cfg.templatePaths) == 0:
 		fatalFlagValue("require -template", "delims", cfg.template.delims)
 	case waitBadScheme:
-		fatalFlagValue("scheme must be file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql", "wait", cfg.waitURLs)
+		fatalFlagValue("scheme must be file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql", "wait", &cfg.waitURLs)
 	case len(cfg.wait.headers) > 0 && !waitHTTP:
 		fatalFlagValue("require -wait with HTTP url", "wait-http-header", cfg.wait.headers)
 	case len(cfg.wait.statusCodes) > 0 && !waitHTTP:
