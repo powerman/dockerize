@@ -13,7 +13,6 @@ import (
 	"net/http"
 	urlpkg "net/url"
 	"os"
-	"strings"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -234,8 +233,7 @@ func waitForMySQL(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc cha
 }
 
 func mysqlDSN(u *urlpkg.URL) string {
-	dsn := &urlpkg.URL{}
-	*dsn = *u
-	dsn.Host = "tcp(" + dsn.Host + ")"
-	return strings.TrimPrefix(dsn.String(), "mysql://")
+	// The driver does not percent-decode user and password.
+	password, _ := u.User.Password()
+	return u.User.Username() + ":" + password + "@tcp(" + u.Host + ")" + u.RequestURI()
 }

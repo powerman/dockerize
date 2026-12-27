@@ -516,16 +516,26 @@ func TestSmoke2(tt *testing.T) {
 
 func TestMySQLDSN(tt *testing.T) {
 	tt.Parallel()
-	t := checkT(tt)
 
-	u := &urlpkg.URL{
-		Scheme: "mysql",
-		User:   urlpkg.UserPassword("user", "pass"),
-		Host:   "127.0.0.1:3306",
-		Path:   "/dbname",
+	tests := []struct {
+		url  string
+		want string
+	}{
+		{"mysql://user:pass@127.0.0.1:3306/dbname", "user:pass@tcp(127.0.0.1:3306)/dbname"},
+		{"mysql://us%40er:p%40s%2Fs%25@127.0.0.1:3306/dbname", "us@er:p@s/s%@tcp(127.0.0.1:3306)/dbname"},
+		{"mysql://user:pass@db/db%2Fname?timeout=1s&loc=US%2FPacific", "user:pass@tcp(db)/db%2Fname?timeout=1s&loc=US%2FPacific"},
+		{"mysql://user@db/", "user:@tcp(db)/"},
+		{"mysql://db", ":@tcp(db)/"},
 	}
-	dsn := mysqlDSN(u)
-	t.Equal(dsn, "user:pass@tcp(127.0.0.1:3306)/dbname")
+	for _, tc := range tests {
+		tt.Run(tc.url, func(tt *testing.T) {
+			tt.Parallel()
+			t := checkT(tt)
+			u, err := urlpkg.Parse(tc.url)
+			t.Nil(err)
+			t.Equal(mysqlDSN(u), tc.want)
+		})
+	}
 }
 
 func TestFailedWaitMySQL(tt *testing.T) {
