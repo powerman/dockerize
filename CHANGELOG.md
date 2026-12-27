@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.7] - 2026-12-27
+
+### 🐛 Fixed
+
+- Pass decoded credentials of mysql -wait URL to driver by @powerman in [327ba96]
+
+[0.25.7]: https://github.com/powerman/dockerize/compare/v0.25.6..v0.25.7
+[327ba96]: https://github.com/powerman/dockerize/commit/327ba96255812c6c027b490fe1561787bb2ccdc0
+
 ## [0.25.6] - 2026-12-26
 
 ### 🐛 Fixed
