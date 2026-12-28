@@ -662,9 +662,9 @@ func TestWaitMySQL(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)
 
-	mysqlURL := os.Getenv("DOCKERIZE_TEST_MYSQL")
+	mysqlURL := os.Getenv("DOCKERIZE_TEST_MYSQL_URL")
 	if mysqlURL == "" {
-		t.Skip("Skipping MySQL integration test: DOCKERIZE_TEST_MYSQL not set")
+		t.Skip("Skipping MySQL integration test: DOCKERIZE_TEST_MYSQL_URL not set")
 	}
 
 	args := make([]string, 0, 4+len(shellCmd))
@@ -681,9 +681,9 @@ func TestWaitPostgres(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)
 
-	postgresURL := os.Getenv("DOCKERIZE_TEST_POSTGRES")
+	postgresURL := os.Getenv("DOCKERIZE_TEST_POSTGRES_URL")
 	if postgresURL == "" {
-		t.Skip("Skipping PostgreSQL integration test: DOCKERIZE_TEST_POSTGRES not set")
+		t.Skip("Skipping PostgreSQL integration test: DOCKERIZE_TEST_POSTGRES_URL not set")
 	}
 
 	args := make([]string, 0, 4+len(shellCmd))
