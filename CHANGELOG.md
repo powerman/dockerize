@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.0] - 2026-12-28
+
+### 🚀 Added
+
+- Support postgres and postgresql URLs in -wait by @powerman in [24b3080]
+
+[0.26.0]: https://github.com/powerman/dockerize/compare/v0.25.7..v0.26.0
+[24b3080]: https://github.com/powerman/dockerize/commit/24b30804485d0847b578d5791fba7ce7cca8360d
+
 ## [0.25.7] - 2026-12-27
 
 ### 🐛 Fixed
