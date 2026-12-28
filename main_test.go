@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/powerman/check"
 	"github.com/powerman/gotest/testexec"
 )
@@ -125,6 +126,7 @@ func TestFlag(t *testing.T) {
 		{[]string{"-wait", "/dev/null"}, `file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps`},
 		{[]string{"-wait", "file:///dev/null", "-wait", "http:", "-wait", "https:"}, ``},
 		{[]string{"-wait", "tcp:", "-wait", "tcp4:", "-wait", "tcp6:", "-wait", "unix:"}, ``},
+		{[]string{"-wait", "postgres:", "-wait", "postgresql:"}, ``},
 		{[]string{"-wait-list", "tcp: tcp4: http: https: unix: file:"}, ``},
 		{[]string{"-wait-http-header", ""}, `name:value`},
 		{[]string{"-wait-http-header", "a:b"}, `-wait with HTTP`},
@@ -133,12 +135,15 @@ func TestFlag(t *testing.T) {
 		{[]string{"-wait-http-header", "a:b", "-wait", "https:"}, ``},
 		{[]string{"-skip-tls-verify"}, `-wait/-env`},
 		{[]string{"-skip-tls-verify", "-wait", "unix:"}, `-wait/-env`},
+		{[]string{"-skip-tls-verify", "-wait", "postgres:"}, `-wait/-env`},
 		{[]string{"-skip-tls-verify", "-env", "http:"}, ``},
 		{[]string{"-skip-tls-verify", "-wait", "http:"}, ``},
 		{[]string{"-cacert", "/dev/null"}, `-wait/-env`},
 		{[]string{"-cacert", "/dev/null", "-wait", "unix:"}, `-wait/-env`},
 		{[]string{"-cacert", "/dev/null", "-env", "http:"}, ``},
 		{[]string{"-cacert", "/dev/null", "-wait", "http:"}, ``},
+		{[]string{"-cacert", "/dev/null", "-wait", "postgres:"}, ``},
+		{[]string{"-cacert", "/dev/null", "-wait", "postgresql:"}, ``},
 		{[]string{"-wait-http-skip-redirect"}, `-wait with HTTP`},
 		{[]string{"-wait-http-skip-redirect", "-wait", "unix:"}, `-wait with HTTP`},
 		{[]string{"-wait-http-skip-redirect", "-wait", "http:"}, ``},
@@ -550,10 +555,67 @@ func TestFailedWaitMySQL(tt *testing.T) {
 	t.Match(out, "timed out")
 }
 
+func TestPostgresConfig(tt *testing.T) {
+	tt.Parallel()
+
+	tests := []struct {
+		query        string
+		caCertPath   string
+		wantMode     pq.SSLMode
+		wantRootCert string
+	}{
+		{"", "", "prefer", ""},
+		{"", "ca.pem", "verify-full", "ca.pem"},
+		{"?sslrootcert=url.pem", "", "verify-full", "url.pem"},
+		{"?sslrootcert=url.pem", "ca.pem", "verify-full", "url.pem"},
+		{"?sslmode=disable", "ca.pem", "disable", ""},
+		{"?sslmode=require", "", "require", ""},
+		{"?sslmode=require", "ca.pem", "require", ""},
+		{"?sslmode=verify-ca", "ca.pem", "verify-ca", "ca.pem"},
+		{"?sslmode=verify-full", "", "verify-full", ""},
+		{"?sslmode=verify-full", "ca.pem", "verify-full", "ca.pem"},
+	}
+	for _, tc := range tests {
+		tt.Run(tc.query+" "+tc.caCertPath, func(tt *testing.T) {
+			tt.Parallel()
+			t := checkT(tt)
+			u, err := urlpkg.Parse("postgres://user:pass@db/dbname" + tc.query)
+			t.Nil(err)
+			pgCfg, err := postgresConfig(waitConfig{caCertPath: tc.caCertPath}, u)
+			t.Nil(err)
+			t.Equal(pgCfg.SSLMode, tc.wantMode)
+			t.Equal(pgCfg.SSLRootCert, tc.wantRootCert)
+		})
+	}
+}
+
+func TestPostgresConfig_env(tt *testing.T) { //nolint:paralleltest // Uses t.Setenv.
+	t := checkT(tt)
+	t.Setenv("PGSSLMODE", "disable")
+
+	u, err := urlpkg.Parse("postgres://user:pass@db/dbname")
+	t.Nil(err)
+	pgCfg, err := postgresConfig(waitConfig{caCertPath: "ca.pem"}, u)
+	t.Nil(err)
+	t.Equal(pgCfg.SSLMode, pq.SSLModeDisable)
+}
+
+func TestBadWaitPostgres(tt *testing.T) {
+	tt.Parallel()
+	t := checkT(tt)
+
+	out, err := testexec.Func(t, main,
+		"-wait", "postgres://user:s3cret@127.0.0.1:1/?sslmode=bad",
+	).CombinedOutput()
+	t.Match(err, "exit status 123")
+	t.Match(out, "Failed to wait: .*sslmode")
+	t.NotMatch(out, "s3cret")
+}
+
 func TestWaitRedactsPassword(tt *testing.T) {
 	tt.Parallel()
 
-	for _, scheme := range []string{"tcp", "http", "amqp", "mysql"} {
+	for _, scheme := range []string{"tcp", "http", "amqp", "mysql", "postgres", "postgresql"} {
 		tt.Run(scheme, func(tt *testing.T) {
 			tt.Parallel()
 			t := checkT(tt)
@@ -567,6 +629,20 @@ func TestWaitRedactsPassword(tt *testing.T) {
 			t.NotMatch(out, "s3cret")
 		})
 	}
+}
+
+func TestWaitRedactsPassword_query(tt *testing.T) {
+	tt.Parallel()
+	t := checkT(tt)
+
+	out, err := testexec.Func(t, main,
+		"-wait", "postgres://user@127.0.0.1:1/?password=s3cret",
+		"-timeout", "0.5s",
+	).CombinedOutput()
+	t.Match(err, "exit status 123")
+	t.Match(out, `Waiting for postgres://user@127.0.0.1:1/\?password=xxxxx`)
+	t.Match(out, `timed out: postgres://user@127.0.0.1:1/\?password=xxxxx`)
+	t.NotMatch(out, "s3cret")
 }
 
 func TestBadWaitSchemeRedactsPassword(tt *testing.T) {
@@ -593,6 +669,25 @@ func TestWaitMySQL(tt *testing.T) {
 
 	args := make([]string, 0, 4+len(shellCmd))
 	args = append(args, []string{"-wait", mysqlURL, "-timeout", "10s"}...)
+	args = append(args, shellCmd...)
+	cmd := testexec.Func(t, main, args...)
+	cmd.Stdout = &bytes.Buffer{}
+	cmd.Stderr = &bytes.Buffer{}
+	t.Nil(cmd.Start())
+	t.Match(cmd.Wait(), `exit status 42`)
+}
+
+func TestWaitPostgres(tt *testing.T) {
+	tt.Parallel()
+	t := checkT(tt)
+
+	postgresURL := os.Getenv("DOCKERIZE_TEST_POSTGRES")
+	if postgresURL == "" {
+		t.Skip("Skipping PostgreSQL integration test: DOCKERIZE_TEST_POSTGRES not set")
+	}
+
+	args := make([]string, 0, 4+len(shellCmd))
+	args = append(args, []string{"-wait", postgresURL, "-timeout", "10s"}...)
 	args = append(args, shellCmd...)
 	cmd := testexec.Func(t, main, args...)
 	cmd.Stdout = &bytes.Buffer{}

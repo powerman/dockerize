@@ -34,7 +34,7 @@ just ask for it in PR comments after your PR has being merged.
   - [Waiting for other dependencies](#waiting-for-other-dependencies)
   - [Timeout](#timeout)
   - [Delay before retrying](#delay-before-retrying)
-  - [Use custom CA for SSL cert verification for https/amqps connections](#use-custom-ca-for-ssl-cert-verification-for-httpsamqps-connections)
+  - [Use custom CA for SSL cert verification for https/amqps/postgres connections](#use-custom-ca-for-ssl-cert-verification-for-httpsamqpspostgres-connections)
   - [Skip SSL cert verification for https/amqps connections](#skip-ssl-cert-verification-for-httpsamqps-connections)
   - [Injecting env vars from INI file](#injecting-env-vars-from-ini-file)
   - [Customizing exit codes](#customizing-exit-codes)
@@ -272,17 +272,22 @@ the _service(s)_ within it may not yet be ready -
 resulting in shell script hacks to work around race conditions.
 
 Dockerize gives you the ability to wait for services on a specified protocol
-(`file`, `tcp`, `tcp4`, `tcp6`, `http`, `https`, `amqp`, `amqps`, `mysql` and `unix`)
+(`file`, `tcp`, `tcp4`, `tcp6`, `http`, `https`, `amqp`, `amqps`, `mysql`, `postgres`, `postgresql` and `unix`)
 before starting your application:
 
 ```sh
-dockerize -wait tcp://db:5432 \
+dockerize -wait tcp://cache:6379 \
     -wait http://web:80 \
     -wait mysql://user:pass@db:3306/mydb \
+    -wait postgres://user:pass@pg:5432/mydb \
     -wait file:///tmp/generated-file
 ```
 
 Passwords in these URLs are masked in log messages.
+
+Prefer `mysql://` and `postgres://` to `tcp://` for these databases:
+a server may accept TCP connections before it is ready for queries,
+e.g. PostgreSQL does this while it recovers after a crash.
 
 Multiple URLs can also be specified with `-wait-list` flag,
 that accept a space-separated list of URLs.
@@ -292,7 +297,7 @@ The two flags can be combined.
 This command is equivalent to the one above:
 
 ```sh
-dockerize -wait-list "tcp://db:5432 http://web:80 mysql://user:pass@db:3306/mydb file:///tmp/generated-file"
+dockerize -wait-list "tcp://cache:6379 http://web:80 mysql://user:pass@db:3306/mydb postgres://user:pass@pg:5432/mydb file:///tmp/generated-file"
 ```
 
 ### Timeout
@@ -324,10 +329,20 @@ of a currently unavailable service:
 dockerize -wait tcp://db:5432 -wait-retry-interval 5s
 ```
 
-### Use custom CA for SSL cert verification for https/amqps connections
+### Use custom CA for SSL cert verification for https/amqps/postgres connections
 
 ```sh
 dockerize -cacert /path/to/ca.pem -wait https://web:80
+```
+
+PostgreSQL connections use `sslmode=verify-full` with `-cacert`,
+and `sslmode=prefer` (TLS without verification if the server supports it) without it.
+Set `sslmode` in the URL or `PGSSLMODE` to change this,
+e.g. if `-cacert` is needed only for other URLs:
+
+```sh
+dockerize -cacert /path/to/ca.pem -wait https://web:80 \
+    -wait "postgres://user:pass@pg:5432/mydb?sslmode=disable"
 ```
 
 ### Skip SSL cert verification for https/amqps connections

@@ -25,6 +25,8 @@ const (
 	schemeAMQP           = "amqp"
 	schemeAMQPS          = "amqps"
 	schemeMySQL          = "mysql"
+	schemePostgres       = "postgres"
+	schemePostgreSQL     = "postgresql"
 	defWaitTimeout       = 10 * time.Second
 	defWaitRetryInterval = time.Second
 	exitCodeUsage        = 2
@@ -64,10 +66,10 @@ func init() { //nolint:gochecknoinits // By design.
 	flag.BoolVar(&cfg.template.noOverwrite, "no-overwrite", false, "do not overwrite existing destination file from template")
 	flag.BoolVar(&cfg.template.strict, "template-strict", false, "fail if template mention unset environment variable")
 	flag.Var(&cfg.template.delims, "delims", "action delimiters in templates")
-	flag.Var(&cfg.waitURLs, "wait", "wait for `url` (file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql)\ncan be passed multiple times")
+	flag.Var(&cfg.waitURLs, "wait", "wait for `url` (file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql/postgres/postgresql)\ncan be passed multiple times")
 	flag.Var(&cfg.wait.headers, "wait-http-header", "`name:value` for HTTP header to send\n(if -wait use HTTP)\ncan be passed multiple times")
 	flag.BoolVar(&cfg.wait.skipTLSVerify, "skip-tls-verify", false, "skip TLS verification for HTTPS/AMQPS -wait and -env urls")
-	flag.StringVar(&cfg.caCert, "cacert", "", "path to CA certificate for HTTPS/AMQPS -wait and -env urls")
+	flag.StringVar(&cfg.caCert, "cacert", "", "path to CA certificate for HTTPS/AMQPS/PostgreSQL -wait and -env urls")
 	flag.BoolVar(&cfg.wait.skipRedirect, "wait-http-skip-redirect", false, "do not follow HTTP redirects\n(if -wait use HTTP)")
 	flag.Var(&cfg.wait.statusCodes, "wait-http-status-code", "HTTP status `code` to wait for (2xx by default)\ncan be passed multiple times")
 	flag.DurationVar(&cfg.wait.timeout, "timeout", defWaitTimeout, "timeout for -wait")
@@ -109,7 +111,7 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 		flag.Parse()
 	}
 
-	var iniURL, iniHTTP, templatePathBad, waitBadScheme, waitHTTP, waitAMQPS bool
+	var iniURL, iniHTTP, templatePathBad, waitBadScheme, waitHTTP, waitAMQPS, waitPostgres bool
 	var parseErr error
 	u, parseErr := urlpkg.Parse(cfg.ini.source)
 	if parseErr == nil && u.IsAbs() {
@@ -137,6 +139,8 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 			waitHTTP = true
 		case schemeAMQPS:
 			waitAMQPS = true
+		case schemePostgres, schemePostgreSQL:
+			waitPostgres = true
 		default:
 			waitBadScheme = true
 		}
@@ -158,7 +162,7 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 	case cfg.template.delims[0] != "" && len(cfg.templatePaths) == 0:
 		fatalFlagValue("require -template", "delims", cfg.template.delims)
 	case waitBadScheme:
-		fatalFlagValue("scheme must be file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql", "wait", &cfg.waitURLs)
+		fatalFlagValue("scheme must be file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql/postgres/postgresql", "wait", &cfg.waitURLs)
 	case len(cfg.wait.headers) > 0 && !waitHTTP:
 		fatalFlagValue("require -wait with HTTP url", "wait-http-header", cfg.wait.headers)
 	case len(cfg.wait.statusCodes) > 0 && !waitHTTP:
@@ -167,8 +171,8 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 		fatalFlagValue("require -wait with HTTP url", "wait-http-skip-redirect", cfg.wait.skipRedirect)
 	case cfg.wait.skipTLSVerify && !iniHTTP && !waitHTTP && !waitAMQPS:
 		fatalFlagValue("require -wait/-env with HTTP url", "skip-tls-verify", cfg.wait.skipTLSVerify)
-	case cfg.caCert != "" && !iniHTTP && !waitHTTP && !waitAMQPS:
-		fatalFlagValue("require -wait/-env with HTTP url", "cacert", cfg.caCert)
+	case cfg.caCert != "" && !iniHTTP && !waitHTTP && !waitAMQPS && !waitPostgres:
+		fatalFlagValue("require -wait/-env with HTTPS/AMQPS/PostgreSQL url", "cacert", cfg.caCert)
 	case cfg.exec && len(cfg.tailStdout)+len(cfg.tailStderr) > 0:
 		fatalFlagValue("using -exec with -stdout/-stderr is not supported", "exec", cfg.exec)
 	case cfg.exec && flag.NArg() == 0:
@@ -185,6 +189,7 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 		fatalf("Failed to load CA cert: %s", err)
 	}
 	cfg.ini.ca = cfg.wait.ca
+	cfg.wait.caCertPath = cfg.caCert
 	if cfg.template.delims[0] == "" {
 		cfg.template.delims = [2]string{"{{", "}}"}
 	}

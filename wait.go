@@ -16,6 +16,7 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
+	"github.com/lib/pq"
 	"github.com/powerman/fileuri"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -30,6 +31,7 @@ type waitConfig struct {
 	headers       httpHeadersFlag
 	skipTLSVerify bool
 	ca            *x509.CertPool
+	caCertPath    string // Same CA as in ca, for drivers which load it by themselves.
 	skipRedirect  bool
 	statusCodes   statusCodesFlag
 	timeout       time.Duration
@@ -60,8 +62,14 @@ func waitForURLs(cfg waitConfig, urls []*urlpkg.URL) error {
 				go waitForAMQP(ctx, cfg, u, readyc)
 			case schemeMySQL:
 				go waitForMySQL(ctx, cfg, u, readyc)
+			case schemePostgres, schemePostgreSQL:
+				pgCfg, err := postgresConfig(cfg, u)
+				if err != nil {
+					return err
+				}
+				go waitForPostgres(ctx, cfg, u, pgCfg, readyc)
 			default:
-				return fmt.Errorf("%w: %s", errSchemeNotSupported, u.Redacted())
+				return fmt.Errorf("%w: %s", errSchemeNotSupported, redactURL(u))
 			}
 		}
 	}
@@ -69,11 +77,11 @@ func waitForURLs(cfg waitConfig, urls []*urlpkg.URL) error {
 	for len(waiting) > 0 {
 		select {
 		case u := <-readyc:
-			log.Printf("Ready: %s.", u.Redacted())
+			log.Printf("Ready: %s.", redactURL(u))
 			delete(waiting, u)
 		case <-ctx.Done():
 			for s := range waiting {
-				return fmt.Errorf("%w: %s", errTimedOut, s.Redacted())
+				return fmt.Errorf("%w: %s", errTimedOut, redactURL(s))
 			}
 			panic("internal error")
 		}
@@ -87,7 +95,7 @@ func waitForPath(ctx context.Context, cfg waitConfig, u *urlpkg.URL, path string
 		if err == nil {
 			break
 		}
-		log.Printf("Waiting for %s: %s.", u.Redacted(), err)
+		log.Printf("Waiting for %s: %s.", redactURL(u), err)
 		select {
 		case <-time.After(cfg.delay):
 		case <-ctx.Done():
@@ -111,7 +119,7 @@ func waitForSocket(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc ch
 			warnIfFail(conn.Close)
 			break
 		}
-		log.Printf("Waiting for %s: %s.", u.Redacted(), err)
+		log.Printf("Waiting for %s: %s.", redactURL(u), err)
 		select {
 		case <-time.After(cfg.delay):
 		case <-ctx.Done():
@@ -166,7 +174,7 @@ func waitForHTTP(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc chan
 			}
 			err = fmt.Errorf("%w: %d", errUnexpectedStatusCode, resp.StatusCode)
 		}
-		log.Printf("Waiting for %s: %s.", u.Redacted(), err)
+		log.Printf("Waiting for %s: %s.", redactURL(u), err)
 		select {
 		case <-time.After(cfg.delay):
 		case <-ctx.Done():
@@ -198,7 +206,7 @@ func waitForAMQP(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc chan
 			break
 		}
 
-		log.Printf("Waiting for %s: %s.", u.Redacted(), err)
+		log.Printf("Waiting for %s: %s.", redactURL(u), err)
 		select {
 		case <-time.After(cfg.delay):
 		case <-ctx.Done():
@@ -221,7 +229,7 @@ func waitForMySQL(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc cha
 			break
 		}
 
-		log.Printf("Waiting for %s: %s.", u.Redacted(), err)
+		log.Printf("Waiting for %s: %s.", redactURL(u), err)
 		select {
 		case <-time.After(cfg.delay):
 		case <-ctx.Done():
@@ -236,4 +244,56 @@ func mysqlDSN(u *urlpkg.URL) string {
 	// The driver does not percent-decode user and password.
 	password, _ := u.User.Password()
 	return u.User.Username() + ":" + password + "@tcp(" + u.Host + ")" + u.RequestURI()
+}
+
+func waitForPostgres(ctx context.Context, cfg waitConfig, u *urlpkg.URL, pgCfg pq.Config, readyc chan<- *urlpkg.URL) {
+	for {
+		connector, err := pq.NewConnectorConfig(pgCfg)
+		if err == nil {
+			db := sql.OpenDB(connector)
+			err = db.PingContext(ctx)
+			_ = db.Close()
+		}
+		if err == nil {
+			break
+		}
+
+		log.Printf("Waiting for %s: %s.", redactURL(u), err)
+		select {
+		case <-time.After(cfg.delay):
+		case <-ctx.Done():
+			return
+		}
+	}
+
+	readyc <- u
+}
+
+// postgresConfig returns a driver config for u.
+// Both u and PG* environment variables take precedence over cfg and defaults set here.
+func postgresConfig(cfg waitConfig, u *urlpkg.URL) (pq.Config, error) {
+	pgCfg, err := pq.NewConfig(u.String())
+	if err != nil {
+		return pq.Config{}, err
+	}
+
+	switch pgCfg.SSLMode {
+	case "", pq.SSLModeVerifyCA, pq.SSLModeVerifyFull:
+		if pgCfg.SSLRootCert == "" {
+			pgCfg.SSLRootCert = cfg.caCertPath
+		}
+	default:
+		// The driver verifies a certificate even in "require" mode if it has a CA,
+		// so there would be no way to skip verification for a single URL.
+	}
+
+	if pgCfg.SSLMode == "" {
+		// The driver's own default is "require",
+		// which fails without TLS on a server but does not verify a certificate.
+		pgCfg.SSLMode = pq.SSLModePrefer
+		if pgCfg.SSLRootCert != "" {
+			pgCfg.SSLMode = pq.SSLModeVerifyFull
+		}
+	}
+	return pgCfg, nil
 }

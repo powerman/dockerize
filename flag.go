@@ -42,7 +42,7 @@ func (f *urlsFlag) Set(value string) error {
 func (f *urlsFlag) String() string {
 	urls := make([]string, len(*f))
 	for i := range *f {
-		urls[i] = (*f)[i].Redacted()
+		urls[i] = redactURL((*f)[i])
 	}
 	return strings.Join(urls, " ")
 }
