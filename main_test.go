@@ -662,36 +662,29 @@ func TestWaitMySQL(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)
 
-	mysqlURL := os.Getenv("DOCKERIZE_TEST_MYSQL_URL")
-	if mysqlURL == "" {
-		t.Skip("Skipping MySQL integration test: DOCKERIZE_TEST_MYSQL_URL not set")
-	}
-
-	args := make([]string, 0, 4+len(shellCmd))
-	args = append(args, []string{"-wait", mysqlURL, "-timeout", "10s"}...)
-	args = append(args, shellCmd...)
-	cmd := testexec.Func(t, main, args...)
-	cmd.Stdout = &bytes.Buffer{}
-	cmd.Stderr = &bytes.Buffer{}
-	t.Nil(cmd.Start())
-	t.Match(cmd.Wait(), `exit status 42`)
+	testWaitService(t, "DOCKERIZE_TEST_MYSQL_URL", "mysql://test:test@127.0.0.1:13306/gotest")
 }
 
 func TestWaitPostgres(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)
 
-	postgresURL := os.Getenv("DOCKERIZE_TEST_POSTGRES_URL")
-	if postgresURL == "" {
-		t.Skip("Skipping PostgreSQL integration test: DOCKERIZE_TEST_POSTGRES_URL not set")
+	testWaitService(t, "DOCKERIZE_TEST_POSTGRES_URL", "postgres://test:test@127.0.0.1:15432/gotest")
+}
+
+// testWaitService checks waiting for a real service with the URL from the variable envURL.
+// It skips the test if envURL is not set.
+func testWaitService(t *checkC, envURL, example string) {
+	t.Helper()
+
+	url := os.Getenv(envURL)
+	if url == "" {
+		t.Skip("set " + envURL + " to run this test, e.g. " + example)
 	}
 
-	args := make([]string, 0, 4+len(shellCmd))
-	args = append(args, []string{"-wait", postgresURL, "-timeout", "10s"}...)
-	args = append(args, shellCmd...)
-	cmd := testexec.Func(t, main, args...)
-	cmd.Stdout = &bytes.Buffer{}
-	cmd.Stderr = &bytes.Buffer{}
-	t.Nil(cmd.Start())
-	t.Match(cmd.Wait(), `exit status 42`)
+	// A new MySQL container needs more than 10 seconds to start,
+	// but the test must fail by itself before the timeout of go test (60s).
+	args := append([]string{"-wait", url, "-timeout", "40s"}, shellCmd...)
+	out, err := testexec.Func(t, main, args...).CombinedOutput()
+	t.Match(err, "exit status 42", "check %s, output of dockerize:\n%s", envURL, out)
 }

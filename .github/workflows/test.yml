@@ -15,10 +15,36 @@ concurrency:
 permissions:
   contents: write # To update gh-badges branch.
 
+env:
+  _dockerize_mysql_auth_login: root
+  _dockerize_mysql_auth_pass: test
+  _dockerize_mysql_db_name: gotest
+  _dockerize_postgres_auth_login: test
+  _dockerize_postgres_auth_pass: test
+  _dockerize_postgres_db_name: gotest
+
 jobs:
   main:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: ${{ env._dockerize_mysql_auth_pass }}
+          MYSQL_DATABASE: ${{ env._dockerize_mysql_db_name }}
+        ports:
+          - 3306:3306
+
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ${{ env._dockerize_postgres_auth_login }}
+          POSTGRES_PASSWORD: ${{ env._dockerize_postgres_auth_pass }}
+          POSTGRES_DB: ${{ env._dockerize_postgres_db_name }}
+        ports:
+          - 5432:5432
 
     steps:
       - uses: actions/checkout@v7
@@ -28,6 +54,9 @@ jobs:
           minimum_release_age: 7d
 
       - uses: powerman/.github/.github/actions/cache-go-and-tools@main
+
+      - run: echo "DOCKERIZE_TEST_MYSQL_URL=mysql://$_dockerize_mysql_auth_login:$_dockerize_mysql_auth_pass@127.0.0.1:3306/$_dockerize_mysql_db_name" >> "$GITHUB_ENV"
+      - run: echo "DOCKERIZE_TEST_POSTGRES_URL=postgres://$_dockerize_postgres_auth_login:$_dockerize_postgres_auth_pass@127.0.0.1:5432/$_dockerize_postgres_db_name" >> "$GITHUB_ENV"
 
       - run: mise run ci
 

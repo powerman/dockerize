@@ -39,6 +39,15 @@ git-cliff = 'latest'
 gh = 'latest'
 
 
+[env]
+_dockerize_mysql_auth_login = { default = 'test' }
+_dockerize_mysql_auth_pass = { default = 'test' }
+_dockerize_mysql_db_name = { default = 'gotest' }
+_dockerize_postgres_auth_login = { default = 'test' }
+_dockerize_postgres_auth_pass = { default = 'test' }
+_dockerize_postgres_db_name = { default = 'gotest' }
+
+
 [vars]
 cover = '.cache/cover.out'
 
@@ -203,6 +212,8 @@ run = 'git rev-parse --verify "${usage_commit}" >> .cliffignore'
 hide = true
 depends = 'cachedir'
 run = '''
+: "${DOCKERIZE_TEST_MYSQL_URL:?must be set, because coverage needs integration tests}"
+: "${DOCKERIZE_TEST_POSTGRES_URL:?must be set, because coverage needs integration tests}"
 gotestsum -- \
     -coverpkg="$(go list ./... | paste -s -d,)" \
     -coverprofile {{vars.cover}} \

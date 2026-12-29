@@ -1,0 +1,34 @@
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: '${_dockerize_mysql_auth_pass:?}'
+      MYSQL_USER: '${_dockerize_mysql_auth_login:?}'
+      MYSQL_PASSWORD: '${_dockerize_mysql_auth_pass:?}'
+      MYSQL_DATABASE: '${_dockerize_mysql_db_name:?}'
+    ports:
+      - '127.0.0.1:${_dockerize_mysql_addr_port:?}:3306'
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1']
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: '${_dockerize_postgres_auth_login:?}'
+      POSTGRES_PASSWORD: '${_dockerize_postgres_auth_pass:?}'
+      POSTGRES_DB: '${_dockerize_postgres_db_name:?}'
+    ports:
+      - '127.0.0.1:${_dockerize_postgres_addr_port:?}:5432'
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'pg_isready'
+        - '--host=127.0.0.1'
+        - '--username=${_dockerize_postgres_auth_login:?}'
+        - '--dbname=${_dockerize_postgres_db_name:?}'
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
